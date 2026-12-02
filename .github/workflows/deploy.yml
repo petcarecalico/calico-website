@@ -34,5 +34,21 @@ jobs:
           role-to-assume: arn:aws:iam::781288679056:role/GitHubS3DeployPolicy
           aws-region: ap-south-1
 
+      # Next.js static export writes each route as "<route>.html", but visitors
+      # (and shared links) request "/<route>" with no extension. CloudFront/S3
+      # has no rewrite, so add an extensionless copy of every page to serve it.
+      - name: Add extensionless copies of pages
+        run: |
+          cd out
+          find . -type f -name '*.html' ! -name 'index.html' ! -name '404.html' | while read -r f; do
+            cp "$f" "${f%.html}"
+          done
+
       - name: Deploy to S3
-        run: aws s3 sync out/ s3://calicopetcare.com/ --delete
+        run: |
+          # Extensionless pages first, with an explicit HTML content type
+          # (S3 can't infer one without an extension, and browsers would download them).
+          aws s3 sync out/ s3://calicopetcare.com/ --exclude "*.*" --exclude "_next/*" \
+            --content-type "text/html; charset=utf-8"
+          # Everything else; --delete removes files no longer in the build.
+          aws s3 sync out/ s3://calicopetcare.com/ --delete
